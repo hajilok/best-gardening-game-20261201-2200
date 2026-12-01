@@ -1,16 +1,18 @@
 // Mossbell Garden — everything the eye sees.
 // One clear job: draw the sky, hills, beds, plants, gardener and HUD on one
-// canvas, with a warm palette and dense foreground so no screenshot shows an
-// empty grid. All art is procedural — no image files, nothing to fetch.
+// canvas, with a warm palette and a dense foreground so no screenshot ever
+// shows an empty grid. All art is procedural — no image files, nothing to fetch.
 
 import {
   BEDS_COLS, BEDS_ROWS, BED_PLOTS, CANVAS_H, CANVAS_W, CROPS, CROP_ORDER,
-  GARDEN, GOAL_COINS, GOAL_DEADLINE_DAY, MOISTURE_THRESHOLD, PLOT, SEASONS, TOOLS, TOOL_ORDER, WEATHERS,
+  GARDEN, GOAL_COINS, MOISTURE_THRESHOLD, SEASONS, TOOLS, TOOL_ORDER, WEATHERS,
 } from './config.js';
 import { dayInSeason, growthStage, plotCenter, plotRect, seasonIndexOf, seasonOf } from './state.js';
-import { mulberry32, range } from './random.js';
+import { mulberry32 } from './random.js';
 
-const DECOR = mulberry32(4242); // fixed scenery seed: identical every load
+// Fixed scenery seed: clouds, wildflowers, butterflies and fireflies sit in
+// the same place on every load, so screenshots are reproducible.
+const DECOR = mulberry32(4242);
 const CLOUDS = Array.from({ length: 5 }, (_, i) => ({
   x: 280 + DECOR() * 700, y: 84 + DECOR() * 90, s: 0.7 + DECOR() * 0.7, v: 4 + DECOR() * 6, i,
 }));
@@ -25,6 +27,8 @@ const BUTTERFLIES = Array.from({ length: 3 }, (_, i) => ({
 const FIREFLIES = Array.from({ length: 14 }, () => ({
   x: 270 + DECOR() * 740, y: 340 + DECOR() * 360, t: DECOR() * 6,
 }));
+
+// --- Small canvas helpers ---------------------------------------------------
 
 function rr(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -69,7 +73,7 @@ function drawSky(ctx, game, now) {
   ctx.fillStyle = g;
   ctx.fillRect(240, 64, CANVAS_W - 240 - 244, 266);
 
-  // Sun or moon, placed by time of day.
+  // Sun by time of day — a pale moon at dusk.
   const sunX = tod === 'morning' ? 330 : tod === 'noon' ? 640 : tod === 'golden' ? 940 : 980;
   const sunY = tod === 'dusk' ? 130 : tod === 'golden' ? 190 : 120;
   if (tod === 'dusk') {
@@ -85,7 +89,7 @@ function drawSky(ctx, game, now) {
     circle(ctx, sunX, sunY, 44);
   }
 
-  // Drifting clouds (seeded start, slow drift with time; now is in ms).
+  // Drifting clouds: seeded start, slow drift with the clock (now is in ms).
   ctx.fillStyle = 'rgba(255,255,255,0.92)';
   for (const c of CLOUDS) {
     const cx = 250 + (((c.x - 250 + (now / 1000) * c.v) % 780) + 780) % 780;
@@ -94,7 +98,7 @@ function drawSky(ctx, game, now) {
     ellipse(ctx, cx - 24 * c.s, c.y + 5, 22 * c.s, 9 * c.s);
   }
 
-  // Rolling hills in the season's green.
+  // Rolling hills in the season's green, with a pale highlight ridge.
   ctx.fillStyle = season.hill;
   ctx.beginPath();
   ctx.moveTo(240, 330);
@@ -125,7 +129,7 @@ function drawSky(ctx, game, now) {
   ctx.fillRect(244, 301, 788, 2);
 }
 
-// --- Plants -----------------------------------------------------------------
+// --- Plants: one recognisable drawing per crop, at every stage -------------
 
 function drawSprout(ctx, x, y, leaf, s) {
   ctx.strokeStyle = leaf; ctx.lineWidth = 2.4 * s; ctx.lineCap = 'round';
@@ -263,6 +267,13 @@ function drawPlant(ctx, crop, stage, x, y, s, now) {
 
 // --- Beds -------------------------------------------------------------------
 
+// Soil reads dark and rich when wet, pale when thirsty — moisture you can see.
+function soilColor(moisture) {
+  if (moisture > 55) return '#4a3220';
+  if (moisture > 30) return '#5d4128';
+  return '#7a5a38';
+}
+
 function drawBeds(ctx, game, now) {
   for (let bed = 0; bed < BEDS_ROWS * BEDS_COLS; bed++) {
     const br = Math.floor(bed / BEDS_COLS);
@@ -283,18 +294,16 @@ function drawBeds(ctx, game, now) {
       const index = bed * BED_PLOTS + i;
       const plot = game.plots[index];
       const r = plotRect(index);
-      // Soil: dark and rich when wet, pale when thirsty.
-      const wet = plot.moisture / 100;
-      ctx.fillStyle = wet > 0.55 ? '#4a3220' : wet > 0.3 ? '#5d4128' : '#7a5a38';
+      ctx.fillStyle = soilColor(plot.moisture);
       rr(ctx, r.x, r.y, r.w, r.h, 7);
       ctx.fill();
-      // Soil texture dots.
+      // Soil texture dots, seeded per plot so they never jump around.
       ctx.fillStyle = 'rgba(0,0,0,0.18)';
       const dotRng = mulberry32(9000 + index);
       for (let d = 0; d < 9; d++) {
         circle(ctx, r.x + 8 + dotRng() * (r.w - 16), r.y + 8 + dotRng() * (r.h - 16), 1.6);
       }
-      // Low fertility shows as pale, cracked soil.
+      // Low fertility shows as pale, cracked soil on empty plots.
       if (plot.fertility < 40 && !plot.crop) {
         ctx.strokeStyle = 'rgba(220,200,150,0.5)'; ctx.lineWidth = 1.4;
         ctx.beginPath(); ctx.moveTo(r.x + 14, r.y + 20); ctx.lineTo(r.x + 40, r.y + 26); ctx.stroke();
@@ -312,12 +321,12 @@ function drawBeds(ctx, game, now) {
         }
         text(ctx, '✿ weed', r.x + r.w / 2, r.y + 14, 'bold 10px system-ui, sans-serif', '#d8e6a0', 'center');
       }
-      // Moisture bar along the plot's bottom edge.
+      // Moisture bar along the plot's bottom edge: blue when wet, amber when dry.
       ctx.fillStyle = 'rgba(0,0,0,0.35)';
       rr(ctx, r.x + 8, r.y + r.h - 9, r.w - 16, 5, 2.5); ctx.fill();
       ctx.fillStyle = plot.moisture < MOISTURE_THRESHOLD ? '#f2a541' : '#5fb7e8';
       rr(ctx, r.x + 8, r.y + r.h - 9, (r.w - 16) * (plot.moisture / 100), 5, 2.5); ctx.fill();
-      // Hover ring + ready glow.
+      // Hover ring, or a golden glow on plots ready to harvest.
       if (game.hover === index) {
         ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 3;
         rr(ctx, r.x - 2, r.y - 2, r.w + 4, r.h + 4, 9); ctx.stroke();
@@ -329,7 +338,7 @@ function drawBeds(ctx, game, now) {
   }
 }
 
-// --- Gardener with the watering can in hand ---------------------------------
+// --- The gardener, watering can in hand -------------------------------------
 
 function drawGardener(ctx, game, now) {
   const gx = 320, gy = 792; // feet on the grass at the garden's left edge
@@ -499,10 +508,11 @@ function drawTopBar(ctx, game) {
     text(ctx, cur ? `Day ${dayInSeason(game.day)}/28` : '28 days', cx + 48, 44, '12px system-ui, sans-serif', cur ? '#5a4310' : '#cfe8c0', 'center');
     cx += 102;
   }
+  // Short weather forecast, then the coin purse.
   const w = WEATHERS[game.weather];
   text(ctx, `${w.icon} ${w.name} → ${WEATHERS[game.tomorrow].name}`, 980, 40, 'bold 14px system-ui, sans-serif', '#fff6df');
-  // Coins + goal.
   text(ctx, `🪙 ${game.coins}`, 1162, 40, 'bold 20px system-ui, sans-serif', '#ffe066');
+  // Goal progress bar under the calendar.
   ctx.fillStyle = 'rgba(255,255,255,0.25)';
   rr(ctx, 560, 54, 408, 6, 3); ctx.fill();
   ctx.fillStyle = '#ffe066';
@@ -521,12 +531,15 @@ function drawSeedPanel(ctx, game) {
     rr(ctx, 22, y, 200, 62, 9); ctx.fill();
     ctx.strokeStyle = sel ? '#3f7d4e' : '#d9c48f'; ctx.lineWidth = sel ? 2.4 : 1.2;
     rr(ctx, 22, y, 200, 62, 9); ctx.stroke();
+    // Packet art: a seed dot with a leaf on top.
     ctx.fillStyle = crop.color;
     circle(ctx, 40, y + 20, 9);
     ctx.fillStyle = crop.leaf;
     ellipse(ctx, 40, y + 8, 7, 3.4);
     text(ctx, crop.name, 56, y + 20, 'bold 14px system-ui, sans-serif', '#3a2c12');
-    text(ctx, `${crop.days}d · sells $${crop.sell} · ${crop.seasons.join('/')}`, 56, y + 38, '11px system-ui, sans-serif', '#6b5a35');
+    // Short season tags (spr/sum/aut) so the line ends before the count chip.
+    const seasonsShort = crop.seasons.map((s) => s.slice(0, 3)).join('/');
+    text(ctx, `${crop.days}d · $${crop.sell} · ${seasonsShort}`, 56, y + 38, '11px system-ui, sans-serif', '#6b5a35');
     text(ctx, crop.blurb, 56, y + 53, 'italic 10px system-ui, sans-serif', '#8a6d3b');
     // Owned count + buy button.
     ctx.fillStyle = '#3f7d4e';
@@ -558,6 +571,7 @@ function drawRightPanel(ctx, game) {
     text(ctx, `${t.key}  ${t.name}`, 1072, y + 26, 'bold 14px system-ui, sans-serif', '#3a2c12');
     y += 48;
   }
+  // Harvest basket: what has been picked, and what it was worth.
   text(ctx, 'HARVEST BASKET', 1158, y + 22, 'bold 15px system-ui, sans-serif', '#5a4310', 'center');
   y += 32;
   let total = 0;
@@ -571,7 +585,7 @@ function drawRightPanel(ctx, game) {
   }
   text(ctx, `Basket value  $${total}`, 1158, y + 16, 'bold 13px system-ui, sans-serif', '#5a4310', 'center');
   y += 44;
-  // Day box.
+  // Day box with the End Day button; input.js reads this rect back.
   ctx.fillStyle = '#2f6b3a';
   rr(ctx, 1058, y, 200, 96, 10); ctx.fill();
   text(ctx, `DAY ${game.day}  ·  ${seasonOf(game.day).name.toUpperCase()}`, 1158, y + 24, 'bold 14px system-ui, sans-serif', '#fff6df', 'center');
@@ -603,7 +617,7 @@ function drawToasts(ctx, game) {
 
 function drawGoalBanner(ctx, game) {
   if (!game.goalDone) return;
-  // Parchment ribbon across the sky, below the toast stack — never a dark modal.
+  // A parchment ribbon across the sky, below the toast stack — never a dark modal.
   ctx.fillStyle = 'rgba(255,246,223,0.97)';
   rr(ctx, 420, 158, 448, 46, 12); ctx.fill();
   ctx.strokeStyle = '#c9a86a'; ctx.lineWidth = 2;
@@ -626,8 +640,7 @@ function drawHint(ctx, game) {
 // --- Main entry ---------------------------------------------------------------
 
 export function render(ctx, game, now) {
-  // Ground: warm grass fills the whole canvas first — no bare floor anywhere.
-  const season = seasonOf(game.day);
+  // Ground first: warm grass fills the whole canvas — no bare floor anywhere.
   const g = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
   g.addColorStop(0, '#7fae62');
   g.addColorStop(1, '#6a9a4e');
@@ -644,7 +657,7 @@ export function render(ctx, game, now) {
     ctx.fillStyle = '#ffe066';
     circle(ctx, f.x, f.y, f.s * 0.4);
   }
-  // Path the gardener stands on.
+  // The path the gardener stands on.
   ctx.fillStyle = '#d9c48f';
   rr(ctx, 560, 742, 168, 58, 12); ctx.fill();
   ctx.fillStyle = 'rgba(0,0,0,0.08)';

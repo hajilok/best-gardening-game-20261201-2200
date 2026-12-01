@@ -1,8 +1,9 @@
 // Mossbell Garden — keyboard and mouse.
-// One clear job: translate clicks and keys into game actions, and keep the
+// One clear job: turn clicks and keys into game actions, and keep the
 // hovered plot, the selected seed and the selected tool in sync with the UI.
+// The hit regions below mirror the panel geometry in render.js exactly.
 
-import { CROPS, CROP_ORDER, TOOLS } from './config.js';
+import { CROP_ORDER, TOOLS } from './config.js';
 import { applyTool, buySeed, endDay, plotAtPoint } from './state.js';
 import { sfx, toggleMute } from './audio.js';
 
@@ -14,7 +15,7 @@ function canvasPos(canvas, event) {
   };
 }
 
-// Seed-packet rows live at x 22..222, y 132 + i*70, height 62 (see render.js).
+// Seed-packet rows: x 22..222, first row at y 132, each 70 tall, 62 high.
 function seedRowAt(x, y) {
   if (x < 22 || x > 222 || y < 132) return -1;
   const i = Math.floor((y - 132) / 70);
@@ -23,7 +24,7 @@ function seedRowAt(x, y) {
   return i;
 }
 
-// The "+" buy button sits at the row's right side, y +36..y +56, x 176..214.
+// The "+" buy button on a row's right side: x 176..214, y +36..+56.
 function buyButtonAt(x, y) {
   const i = seedRowAt(x, y);
   if (i < 0) return -1;
@@ -31,13 +32,24 @@ function buyButtonAt(x, y) {
   return x >= 176 && x <= 214 && y >= rowY + 36 && y <= rowY + 56 ? i : -1;
 }
 
-// Tool rows live at x 1058..1258, y 114 + i*48, height 40 (see render.js).
+// Tool rows: x 1058..1258, first at y 114, each 48 tall, 40 high.
 function toolRowAt(x, y) {
   if (x < 1058 || x > 1258 || y < 114) return -1;
   const i = Math.floor((y - 114) / 48);
   if (i < 0 || i >= 4) return -1;
   if (y > 114 + i * 48 + 40) return -1;
   return i;
+}
+
+function pickTool(game, i) {
+  game.tool = ['plant', 'water', 'harvest', 'shovel'][i];
+}
+
+// Choosing a packet selects its seed and hands the player the trowel.
+function selectSeed(game, i) {
+  game.selectedSeed = CROP_ORDER[i];
+  game.tool = 'plant';
+  sfx.plant();
 }
 
 export function attachInput(canvas, game) {
@@ -50,14 +62,14 @@ export function attachInput(canvas, game) {
 
   canvas.addEventListener('click', (event) => {
     const p = canvasPos(canvas, event);
-    // End Day button.
+    // The End Day button (its rect is written by render.js each frame).
     const end = game.endDayRect;
     if (end && p.x >= end.x && p.x <= end.x + end.w && p.y >= end.y && p.y <= end.y + end.h) {
       endDay(game);
       sfx.day();
       return;
     }
-    // Buy-seed "+" button.
+    // The buy-seed "+" on a packet row.
     const buy = buyButtonAt(p.x, p.y);
     if (buy >= 0) {
       const before = game.coins;
@@ -65,30 +77,30 @@ export function attachInput(canvas, game) {
       else sfx.error();
       return;
     }
-    // Seed packet: select the seed (and the trowel with it).
+    // A seed packet: select that seed (and the trowel with it).
     const seed = seedRowAt(p.x, p.y);
     if (seed >= 0) {
-      game.selectedSeed = CROP_ORDER[seed];
-      game.tool = 'plant';
-      sfx.plant();
+      selectSeed(game, seed);
       return;
     }
-    // Tool row.
+    // A tool row.
     const tool = toolRowAt(p.x, p.y);
     if (tool >= 0) {
-      game.tool = ['plant', 'water', 'harvest', 'shovel'][tool];
+      pickTool(game, tool);
       return;
     }
-    // A garden plot.
+    // A garden plot: use the current tool on it.
     const plot = plotAtPoint(p.x, p.y);
     if (plot >= 0) {
       const ok = applyTool(game, plot);
       if (ok) {
         if (game.tool === 'plant') sfx.plant();
-        if (game.tool === 'water') sfx.water();
-        if (game.tool === 'harvest') sfx.harvest();
-        if (game.tool === 'shovel') sfx.weed();
-      } else sfx.error();
+        else if (game.tool === 'water') sfx.water();
+        else if (game.tool === 'harvest') sfx.harvest();
+        else if (game.tool === 'shovel') sfx.weed();
+      } else {
+        sfx.error();
+      }
     }
   });
 
@@ -97,10 +109,14 @@ export function attachInput(canvas, game) {
     else if (event.key === '2') game.tool = 'water';
     else if (event.key === '3') game.tool = 'harvest';
     else if (event.key === '4') game.tool = 'shovel';
-    else if (event.key === ' ') { event.preventDefault(); endDay(game); sfx.day(); }
-    else if (event.key === 'Enter') { endDay(game); sfx.day(); }
-    else if (event.key.toLowerCase() === 'm') { const m = toggleMute(); game.toasts.push({ text: m ? 'Sound off' : 'Sound on', kind: 'info', t: 0 }); }
-    else if (event.key === 'Tab') {
+    else if (event.key === ' ' || event.key === 'Enter') {
+      event.preventDefault();
+      endDay(game);
+      sfx.day();
+    } else if (event.key.toLowerCase() === 'm') {
+      const m = toggleMute();
+      game.toasts.push({ text: m ? 'Sound off' : 'Sound on', kind: 'info', t: 0 });
+    } else if (event.key === 'Tab') {
       event.preventDefault();
       const i = CROP_ORDER.indexOf(game.selectedSeed);
       game.selectedSeed = CROP_ORDER[(i + 1) % CROP_ORDER.length];

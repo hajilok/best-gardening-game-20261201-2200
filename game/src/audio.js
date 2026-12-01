@@ -1,5 +1,5 @@
 // Mossbell Garden — tiny synthesised sound effects.
-// One clear job: every blip the game makes, built with WebAudio oscillators
+// One clear job: every sound the game makes, built from WebAudio oscillators
 // so the game ships zero sound files and stays fully offline.
 
 let ctx = null;
@@ -18,6 +18,7 @@ function ac() {
   return ctx;
 }
 
+// One short oscillator blip, fading out so it never clicks.
 function tone(freq, dur, type = 'sine', vol = 0.12, when = 0) {
   const a = ac();
   if (!a || muted) return;
@@ -34,20 +35,26 @@ function tone(freq, dur, type = 'sine', vol = 0.12, when = 0) {
   o.stop(t0 + dur + 0.05);
 }
 
+// Filtered noise burst — the splash of the watering can.
+function splash() {
+  const a = ac();
+  if (!a || muted) return;
+  const len = Math.floor(a.sampleRate * 0.28);
+  const buf = a.createBuffer(1, len, a.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) * 0.25;
+  const src = a.createBufferSource();
+  const f = a.createBiquadFilter();
+  f.type = 'lowpass';
+  f.frequency.value = 1400;
+  src.buffer = buf;
+  src.connect(f).connect(a.destination);
+  src.start();
+}
+
 export const sfx = {
   plant() { tone(520, 0.09, 'triangle', 0.1); tone(780, 0.1, 'triangle', 0.08, 0.06); },
-  water() {
-    const a = ac();
-    if (!a || muted) return;
-    const len = a.sampleRate * 0.28;
-    const buf = a.createBuffer(1, len, a.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) * 0.25;
-    const src = a.createBufferSource();
-    const f = a.createBiquadFilter();
-    f.type = 'lowpass'; f.frequency.value = 1400;
-    src.buffer = buf; src.connect(f).connect(a.destination); src.start();
-  },
+  water() { splash(); },
   harvest() { tone(660, 0.1, 'sine', 0.12); tone(880, 0.12, 'sine', 0.12, 0.07); tone(1320, 0.16, 'sine', 0.1, 0.14); },
   weed() { tone(300, 0.08, 'square', 0.05); },
   coin() { tone(990, 0.08, 'sine', 0.1); tone(1320, 0.14, 'sine', 0.1, 0.06); },

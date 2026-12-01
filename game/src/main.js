@@ -1,5 +1,5 @@
-// Mossbell Garden — entry point: game loop and wiring.
-// One clear job: own the canvas, the clock, and the first frame. Everything
+// Mossbell Garden — entry point: the game loop and the wiring.
+// One clear job: own the canvas, the clock and the first frame. Everything
 // else (rules, drawing, input, sound, staged shots) lives in its own module.
 
 import { CANVAS_H, CANVAS_W } from './config.js';
@@ -13,6 +13,8 @@ const ctx = canvas.getContext('2d');
 canvas.width = CANVAS_W;
 canvas.height = CANVAS_H;
 
+// A staged scene (?shot=cover|harvest|rain|dusk) pre-grows the garden for
+// screenshots; plain loads start a fresh Day 1 of Spring.
 const game = newGame(seedFromUrl());
 const shot = shotFromUrl();
 if (shot) applyShot(game, shot);
@@ -22,8 +24,13 @@ const status = document.getElementById('status');
 let last = performance.now();
 let announced = '';
 
+function ripeCrops(game) {
+  return game.plots.filter((p) => p.crop && p.growth >= 1).length;
+}
+
+// The one-line status screen readers announce as the garden changes.
 function announce() {
-  const line = `Day ${game.day}, ${game.coins} coins, ${game.plots.filter((p) => p.crop && p.growth >= 1).length} crops ripe.`;
+  const line = `Day ${game.day}, ${game.coins} coins, ${ripeCrops(game)} crops ripe.`;
   if (line !== announced) {
     announced = line;
     status.textContent = line;
