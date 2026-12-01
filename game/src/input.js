@@ -1,126 +1,119 @@
-// Mossbell Garden — keyboard and mouse.
-// One clear job: turn clicks and keys into game actions, and keep the
-// hovered plot, the selected seed and the selected tool in sync with the UI.
-// The hit regions below mirror the panel geometry in render.js exactly.
+// Mossbell Garden — mouse and keyboard input.
+// One job: turn clicks and keys into game actions. Hit-testing uses the
+// same rectangles render.js draws, so a button is clickable exactly
+// where it is painted.
 
-import { CROP_ORDER, TOOLS } from './config.js';
-import { applyTool, buySeed, endDay, plotAtPoint } from './state.js';
-import { sfx, toggleMute } from './audio.js';
+import { CROPS, CROP_BY_KEY, LAYOUT, TOOLS, plotRect, plotIndex } from './config.js';
+import { seedRowRect, toolRect, endDayRect, muteRect } from './render.js';
 
-function canvasPos(canvas, event) {
-  const r = canvas.getBoundingClientRect();
+function inside(x, y, r) {
+  return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+}
+
+function canvasPoint(canvas, event) {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
   return {
-    x: (event.clientX - r.left) * (canvas.width / r.width),
-    y: (event.clientY - r.top) * (canvas.height / r.height),
+    x: (event.clientX - rect.left) * scaleX,
+    y: (event.clientY - rect.top) * scaleY,
   };
 }
 
-// Seed-packet rows: x 22..222, first row at y 132, each 70 tall, 62 high.
-function seedRowAt(x, y) {
-  if (x < 22 || x > 222 || y < 132) return -1;
-  const i = Math.floor((y - 132) / 70);
-  if (i < 0 || i >= CROP_ORDER.length) return -1;
-  if (y > 132 + i * 70 + 62) return -1;
-  return i;
-}
-
-// The "+" buy button on a row's right side: x 176..214, y +36..+56.
-function buyButtonAt(x, y) {
-  const i = seedRowAt(x, y);
-  if (i < 0) return -1;
-  const rowY = 132 + i * 70;
-  return x >= 176 && x <= 214 && y >= rowY + 36 && y <= rowY + 56 ? i : -1;
-}
-
-// Tool rows: x 1058..1258, first at y 114, each 48 tall, 40 high.
-function toolRowAt(x, y) {
-  if (x < 1058 || x > 1258 || y < 114) return -1;
-  const i = Math.floor((y - 114) / 48);
-  if (i < 0 || i >= 4) return -1;
-  if (y > 114 + i * 48 + 40) return -1;
-  return i;
-}
-
-function pickTool(game, i) {
-  game.tool = ['plant', 'water', 'harvest', 'shovel'][i];
-}
-
-// Choosing a packet selects its seed and hands the player the trowel.
-function selectSeed(game, i) {
-  game.selectedSeed = CROP_ORDER[i];
-  game.tool = 'plant';
-  sfx.plant();
-}
-
-export function attachInput(canvas, game) {
+// handlers: { onPlot(index), onSeed(cropId), onTool(toolId), onEndDay(),
+//             onMute(), onRestart(), onHover(index|null), onMove(x, y) }
+export function attachInput(canvas, state, ui, handlers) {
   canvas.addEventListener('mousemove', (event) => {
-    const p = canvasPos(canvas, event);
-    game.hover = plotAtPoint(p.x, p.y);
+    const p = canvasPoint(canvas, event);
+    ui.mouse = p;
+    ui.hoverPlot = plotAt(p.x, p.y);
+    if (handlers.onHover) handlers.onHover(ui.hoverPlot);
   });
 
-  canvas.addEventListener('mouseleave', () => { game.hover = -1; });
+  canvas.addEventListener('mouseleave', () => {
+    ui.mouse = null;
+    ui.hoverPlot = null;
+  });
 
   canvas.addEventListener('click', (event) => {
-    const p = canvasPos(canvas, event);
-    // The End Day button (its rect is written by render.js each frame).
-    const end = game.endDayRect;
-    if (end && p.x >= end.x && p.x <= end.x + end.w && p.y >= end.y && p.y <= end.y + end.h) {
-      endDay(game);
-      sfx.day();
-      return;
-    }
-    // The buy-seed "+" on a packet row.
-    const buy = buyButtonAt(p.x, p.y);
-    if (buy >= 0) {
-      const before = game.coins;
-      if (buySeed(game, CROP_ORDER[buy]) && game.coins < before) sfx.coin();
-      else sfx.error();
-      return;
-    }
-    // A seed packet: select that seed (and the trowel with it).
-    const seed = seedRowAt(p.x, p.y);
-    if (seed >= 0) {
-      selectSeed(game, seed);
-      return;
-    }
-    // A tool row.
-    const tool = toolRowAt(p.x, p.y);
-    if (tool >= 0) {
-      pickTool(game, tool);
-      return;
-    }
-    // A garden plot: use the current tool on it.
-    const plot = plotAtPoint(p.x, p.y);
-    if (plot >= 0) {
-      const ok = applyTool(game, plot);
-      if (ok) {
-        if (game.tool === 'plant') sfx.plant();
-        else if (game.tool === 'water') sfx.water();
-        else if (game.tool === 'harvest') sfx.harvest();
-        else if (game.tool === 'shovel') sfx.weed();
-      } else {
-        sfx.error();
-      }
-    }
+    const p = canvasPoint(canvas, event);
+    handleClick(canvas, state, ui, handlers, p.x, p.y);
   });
 
   window.addEventListener('keydown', (event) => {
-    if (event.key === '1') game.tool = 'plant';
-    else if (event.key === '2') game.tool = 'water';
-    else if (event.key === '3') game.tool = 'harvest';
-    else if (event.key === '4') game.tool = 'shovel';
-    else if (event.key === ' ' || event.key === 'Enter') {
+    if (event.repeat) return;
+    const key = event.key.toLowerCase();
+    if (key === ' ') {
       event.preventDefault();
-      endDay(game);
-      sfx.day();
-    } else if (event.key.toLowerCase() === 'm') {
-      const m = toggleMute();
-      game.toasts.push({ text: m ? 'Sound off' : 'Sound on', kind: 'info', t: 0 });
-    } else if (event.key === 'Tab') {
-      event.preventDefault();
-      const i = CROP_ORDER.indexOf(game.selectedSeed);
-      game.selectedSeed = CROP_ORDER[(i + 1) % CROP_ORDER.length];
-      game.tool = 'plant';
+      handlers.onEndDay();
+      return;
+    }
+    if (key === 'm') {
+      handlers.onMute();
+      return;
+    }
+    if (key === 'r' && state.over) {
+      handlers.onRestart();
+      return;
+    }
+    if (CROP_BY_KEY[key]) {
+      state.selectedCropId = CROP_BY_KEY[key].id;
+      state.selectedTool = 'plant';
+      handlers.onSeed(state.selectedCropId);
+      return;
+    }
+    const tool = TOOLS.find((t) => t.key.toLowerCase() === key);
+    if (tool) {
+      state.selectedTool = tool.id;
+      handlers.onTool(tool.id);
     }
   });
+}
+
+export function plotAt(x, y) {
+  const g = LAYOUT.garden;
+  const p = LAYOUT.plot;
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 6; col++) {
+      const r = plotRect(col, row);
+      if (inside(x, y, r)) return plotIndex(col, row);
+    }
+  }
+  return null;
+}
+
+export function handleClick(canvas, state, ui, handlers, x, y) {
+  // Seed rows, in the pouch's own order.
+  for (let i = 0; i < CROPS.length; i++) {
+    if (inside(x, y, seedRowRect(i))) {
+      const crop = CROPS[i];
+      state.selectedCropId = crop.id;
+      state.selectedTool = 'plant';
+      handlers.onSeed(crop.id);
+      return;
+    }
+  }
+  // Tool buttons.
+  for (let i = 0; i < TOOLS.length; i++) {
+    if (inside(x, y, toolRect(i))) {
+      state.selectedTool = TOOLS[i].id;
+      handlers.onTool(TOOLS[i].id);
+      return;
+    }
+  }
+  // End Day.
+  if (inside(x, y, endDayRect())) {
+    handlers.onEndDay();
+    return;
+  }
+  // Mute.
+  if (inside(x, y, muteRect())) {
+    handlers.onMute();
+    return;
+  }
+  // Garden plots.
+  const index = plotAt(x, y);
+  if (index !== null) {
+    handlers.onPlot(index);
+  }
 }

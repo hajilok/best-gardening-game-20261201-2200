@@ -1,7 +1,6 @@
-// Mossbell Garden — deterministic randomness.
-// One clear job: a small seeded generator so the staged screenshots, the
-// drifting clouds, the butterflies and the wildflowers look the same on
-// every load, while real play still rolls its weather from the game seed.
+// Mossbell Garden — seeded randomness.
+// One job: every die roll in the game (weather, weeds, prize crops) comes
+// from here, so a fixed seed replays the exact same garden.
 
 export function mulberry32(seed) {
   let a = seed >>> 0;
@@ -14,10 +13,60 @@ export function mulberry32(seed) {
   };
 }
 
-export function pick(rng, arr) {
-  return arr[Math.floor(rng() * arr.length)];
+export class Rng {
+  constructor(seed) {
+    this.seed = seed >>> 0;
+    this.next = mulberry32(this.seed);
+  }
+
+  // Float in [0, 1).
+  float() {
+    return this.next();
+  }
+
+  // Integer in [min, max] inclusive.
+  int(min, max) {
+    return min + Math.floor(this.next() * (max - min + 1));
+  }
+
+  // True with probability p (0..1).
+  chance(p) {
+    return this.next() < p;
+  }
+
+  // One element of a non-empty array.
+  pick(array) {
+    return array[Math.floor(this.next() * array.length)];
+  }
+
+  // Weighted pick from [{value, weight}] entries.
+  weighted(entries) {
+    let total = 0;
+    for (const e of entries) total += e.weight;
+    let roll = this.next() * total;
+    for (const e of entries) {
+      roll -= e.weight;
+      if (roll <= 0) return e.value;
+    }
+    return entries[entries.length - 1].value;
+  }
 }
 
-export function range(rng, min, max) {
-  return min + rng() * (max - min);
+// Tomorrow's weather, rolled from the configured weights.
+export function rollWeather(rng) {
+  return rng.weighted([
+    { value: 'sunny', weight: 50 },
+    { value: 'cloudy', weight: 30 },
+    { value: 'rainy', weight: 20 },
+  ]);
+}
+
+// Overnight weed roll for one plot.
+export function rollWeed(rng, chance) {
+  return rng.chance(chance);
+}
+
+// Prize-crop roll at planting time.
+export function rollPrize(rng, chance) {
+  return rng.chance(chance);
 }

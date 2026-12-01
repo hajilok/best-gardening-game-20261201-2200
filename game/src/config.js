@@ -1,99 +1,120 @@
-// Mossbell Garden — all the numbers the game is tuned with.
-// Nothing else in the game holds a balance number: if a value feels off,
-// it changes here and only here.
+// Mossbell Garden — tuning, crops, seasons and layout.
+// One job: every number the game balances on lives here, so a balance
+// change never has to touch game logic or drawing code.
 
-export const CANVAS_W = 1280;
-export const CANVAS_H = 800;
+export const CANVAS_WIDTH = 1280;
+export const CANVAS_HEIGHT = 800;
 
-// Six crops on six different clocks. The whole game is the choice between
-// a quick small payout now and a slow big one later.
-export const CROPS = {
-  radish: {
-    id: 'radish', name: 'Radish', days: 2, sell: 6, seedPrice: 2,
-    seasons: ['spring', 'autumn'], color: '#e2495c', leaf: '#3f9e4d',
-    blurb: 'Quick coin, small purse',
-  },
-  lettuce: {
-    id: 'lettuce', name: 'Lettuce', days: 3, sell: 9, seedPrice: 3,
-    seasons: ['spring', 'summer'], color: '#7fc24a', leaf: '#5da83a',
-    blurb: 'Steady leafy earner',
-  },
-  carrot: {
-    id: 'carrot', name: 'Carrot', days: 4, sell: 14, seedPrice: 4,
-    seasons: ['spring', 'autumn'], color: '#f08a1d', leaf: '#4c9a3f',
-    blurb: 'Sweet roots, patient pay',
-  },
-  tomato: {
-    id: 'tomato', name: 'Tomato', days: 5, sell: 22, seedPrice: 6,
-    seasons: ['summer'], color: '#d9382b', leaf: '#3e8e41',
-    blurb: 'Summer gold on the vine',
-  },
-  sunflower: {
-    id: 'sunflower', name: 'Sunflower', days: 6, sell: 30, seedPrice: 8,
-    seasons: ['summer'], color: '#f5b81e', leaf: '#4e8f3c',
-    blurb: 'Tall beauty, cheers all',
-  },
-  pumpkin: {
-    id: 'pumpkin', name: 'Pumpkin', days: 8, sell: 45, seedPrice: 10,
-    seasons: ['autumn'], color: '#ef7d1a', leaf: '#4a7d33',
-    blurb: 'Slow giant, big pay',
-  },
-};
-export const CROP_ORDER = ['radish', 'lettuce', 'carrot', 'tomato', 'sunflower', 'pumpkin'];
+export const GOAL_COINS = 200;
+export const GOAL_DAY = 56;
+export const START_COINS = 40;
+export const SEASON_LENGTH_DAYS = 14;
+export const PLOT_COLS = 6;
+export const PLOT_ROWS = 4;
+export const PLOT_COUNT = PLOT_COLS * PLOT_ROWS;
 
-// Four seasons of 28 days. The sky, the hills and the growth math all read
-// their colours and rates from this one table.
 export const SEASONS = [
-  { id: 'spring', name: 'Spring', days: 28, sky: ['#aee3f5', '#e8f7d9'], hill: '#8fbf6f', accent: '#ff8fb3' },
-  { id: 'summer', name: 'Summer', days: 28, sky: ['#7ecbf2', '#fdf3c0'], hill: '#6fae56', accent: '#f5b81e' },
-  { id: 'autumn', name: 'Autumn', days: 28, sky: ['#f2c98a', '#f7e3c2'], hill: '#b98a4a', accent: '#ef7d1a' },
-  { id: 'winter', name: 'Winter', days: 28, sky: ['#c3d4e8', '#eef3f8'], hill: '#9db3c4', accent: '#7fb3d9' },
+  { id: 'spring', name: 'Spring', skyTop: '#aee3f5', skyBottom: '#eaf7e2', accent: '#7bc96f', leaf: '#5da24f' },
+  { id: 'summer', name: 'Summer', skyTop: '#8ed0f7', skyBottom: '#fdf3c4', accent: '#f2b705', leaf: '#3f9142' },
+  { id: 'autumn', name: 'Autumn', skyTop: '#f7c98b', skyBottom: '#fbeed3', accent: '#d97b29', leaf: '#b85c1e' },
+  { id: 'winter', name: 'Winter', skyTop: '#b9cfe8', skyBottom: '#f2f5f9', accent: '#7fa8d0', leaf: '#5d7d99' },
 ];
 
-// How the season treats a crop: in-season grows 40% faster, out of season
-// at half speed. A tall sunflower cheers its bed-mates on by 20%.
-export const SEASON_FAVORED_RATE = 1.4;
-export const SEASON_UNFAVORED_RATE = 0.5;
-export const SUNFLOWER_NEIGHBOUR_BONUS = 0.2;
-// Thirsty soil (below this moisture) lets growth crawl at a quarter pace.
-export const DRY_GROWTH_RATE = 0.25;
-export const MOISTURE_THRESHOLD = 30;
-export const WATER_AMOUNT = 60;
-// Overnight drying: sunny days parch the beds, other days dry them gently.
-export const MOISTURE_DECAY_SUNNY = 30;
-export const MOISTURE_DECAY_OTHER = 15;
-// A well-tended crop — rich soil and a moist bed — pays double as a prize crop.
-export const PRIZE_FERTILITY = 70;
-export const PRIZE_MOISTURE = 50;
-export const WEED_SPAWN_CHANCE = 0.16;
-export const RAIN_CHANCE = 0.2;
-export const CLOUDY_CHANCE = 0.25;
-
-// The goal: earn 200 coins before Summer ends (Day 56).
-export const GOAL_COINS = 200;
-export const GOAL_DEADLINE_DAY = 56;
-export const STARTING_COINS = 40;
-export const STARTING_SEEDS = { radish: 4, lettuce: 3, carrot: 3, tomato: 2, sunflower: 1, pumpkin: 1 };
-
-// The garden: 6 beds in 2 rows x 3 columns, 4 plots (2x2) in each bed —
-// 24 plots in all.
-export const BEDS_ROWS = 2;
-export const BEDS_COLS = 3;
-export const BED_PLOTS = 4;
-export const GARDEN = { x: 252, y: 318, bedW: 252, bedH: 196, gapX: 18, gapY: 16 };
-export const PLOT = { w: 116, h: 88, gap: 8 };
-
-// The four tools, in the order their keys and their panel rows run.
-export const TOOLS = {
-  plant: { id: 'plant', name: 'Trowel', key: '1', hint: 'Plant selected seed' },
-  water: { id: 'water', name: 'Watering Can', key: '2', hint: 'Water a plot' },
-  harvest: { id: 'harvest', name: 'Harvest Basket', key: '3', hint: 'Pick ripe crops' },
-  shovel: { id: 'shovel', name: 'Compost Shovel', key: '4', hint: 'Feed tired soil' },
+export const WEATHER = {
+  sunny: { id: 'sunny', name: 'Sunny', moistureDelta: -0.25, weight: 50 },
+  cloudy: { id: 'cloudy', name: 'Cloudy', moistureDelta: -0.1, weight: 30 },
+  rainy: { id: 'rainy', name: 'Rainy', moistureDelta: 1.0, weight: 20 },
 };
-export const TOOL_ORDER = ['plant', 'water', 'harvest', 'shovel'];
 
-export const WEATHERS = {
-  sunny: { name: 'Sunny', icon: '☀' },
-  cloudy: { name: 'Cloudy', icon: '☁' },
-  rain: { name: 'Rain', icon: '🌧' },
+// Six crops, each on its own schedule: fast cheap starters, a mid-game
+// earner, and two slow giants that pay off only when the season is right.
+export const CROPS = [
+  {
+    id: 'radish', name: 'Radish', key: '1', days: 2, cost: 4, sell: 5,
+    season: 'spring', blurb: 'Quick and crunchy',
+    sprout: '#6fbf5a', leaf: '#4d9c3f', fruit: '#d94f5c', fruitDark: '#b03a46',
+  },
+  {
+    id: 'lettuce', name: 'Lettuce', key: '2', days: 3, cost: 5, sell: 7,
+    season: 'spring', blurb: 'Leafy and light',
+    sprout: '#8fd07a', leaf: '#5fae4a', fruit: '#7cc46a', fruitDark: '#4d9c3f',
+  },
+  {
+    id: 'carrot', name: 'Carrot', key: '3', days: 3, cost: 6, sell: 8,
+    season: 'autumn', blurb: 'Sweet autumn roots',
+    sprout: '#6fbf5a', leaf: '#3f8f3a', fruit: '#ef8b2c', fruitDark: '#c96a17',
+  },
+  {
+    id: 'tomato', name: 'Tomato', key: '4', days: 5, cost: 10, sell: 13,
+    season: 'summer', blurb: 'Sun-loving vine fruit',
+    sprout: '#6fbf5a', leaf: '#3f8f3a', fruit: '#e23b2e', fruitDark: '#a8271e',
+  },
+  {
+    id: 'sunflower', name: 'Sunflower', key: '5', days: 6, cost: 12, sell: 16,
+    season: 'summer', blurb: 'Tall, cheers neighbours',
+    sprout: '#6fbf5a', leaf: '#4d9c3f', fruit: '#f7c948', fruitDark: '#8a5a1d',
+  },
+  {
+    id: 'pumpkin', name: 'Pumpkin', key: '6', days: 8, cost: 16, sell: 22,
+    season: 'autumn', blurb: 'Slow giant, big pay',
+    sprout: '#6fbf5a', leaf: '#3f8f3a', fruit: '#ef7d1a', fruitDark: '#b85c1e',
+  },
+];
+
+export const CROP_BY_ID = Object.fromEntries(CROPS.map((c) => [c.id, c]));
+export const CROP_BY_KEY = Object.fromEntries(CROPS.map((c) => [c.key, c]));
+
+export const TUNING = {
+  seasonPreferredFactor: 1.4,
+  seasonOffFactor: 0.5,
+  moistureWaterAmount: 0.5,
+  compostAmount: 0.5,
+  compostCost: 2,
+  fertilityDrainPerDay: 0.06,
+  weedSpawnChance: 0.08,
+  weedGrowthFactor: 0.6,
+  prizeChance: 0.06,
+  prizeMultiplier: 3,
+  sunflowerBonus: 0.25,
+  rainMoisture: 1.0,
 };
+
+export const TOOLS = [
+  { id: 'plant', name: 'Seeds', key: 'Q', hint: 'Click a plot to plant the selected seed' },
+  { id: 'water', name: 'Water Can', key: 'W', hint: 'Click a plot to water it' },
+  { id: 'compost', name: 'Compost', key: 'E', hint: 'Click a plot to feed the soil (2 coins)' },
+  { id: 'weed', name: 'Weeder', key: 'R', hint: 'Click a weed to pull it out' },
+];
+
+// Layout: every rectangle the renderer and the click handler agree on.
+export const LAYOUT = {
+  hud: { x: 0, y: 0, w: 1280, h: 56 },
+  goal: { x: 24, y: 62, w: 1232, h: 30 },
+  calendar: { x: 24, y: 98, w: 1232, h: 28 },
+  garden: { x: 24, y: 140, w: 768, h: 588 },
+  plot: { w: 118, h: 138, gapX: 12, gapY: 12 },
+  panel: { x: 816, y: 140, w: 440, h: 588 },
+  seeds: { x: 816, y: 140, w: 440, h: 268 },
+  tools: { x: 816, y: 416, w: 440, h: 56 },
+  basket: { x: 816, y: 480, w: 440, h: 118 },
+  controls: { x: 816, y: 606, w: 440, h: 122 },
+};
+
+export function plotRect(col, row) {
+  const g = LAYOUT.garden;
+  const p = LAYOUT.plot;
+  return {
+    x: g.x + col * (p.w + p.gapX),
+    y: g.y + row * (p.h + p.gapY),
+    w: p.w,
+    h: p.h,
+  };
+}
+
+export function plotIndex(col, row) {
+  return row * PLOT_COLS + col;
+}
+
+export function plotColRow(index) {
+  return { col: index % PLOT_COLS, row: Math.floor(index / PLOT_COLS) };
+}

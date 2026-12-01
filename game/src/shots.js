@@ -1,144 +1,204 @@
-// Mossbell Garden — staged screenshot states.
-// One clear job: build the four screenshot scenes by calling the game's own
-// actions (plant, water, endDay) so every screenshot is a real render of the
-// game's code, just with the garden pre-grown. `?shot=cover|harvest|rain|dusk`.
-//
-// Each scene is one plan table: [plot, crop, growth, moisture] rows that
-// fill all 24 plots with crops at several stages of growth.
+// Mossbell Garden — deterministic screenshot scenes.
+// One job: stage the garden for each screenshot (cover, harvest, rain,
+// dusk) from a fixed seed, so the same scene renders byte-identically
+// every time. The game itself never calls this; main.js applies a scene
+// only when the page is opened with ?shot=<name>.
 
-import { CROPS, CROP_ORDER } from './config.js';
-import { endDay, newGame } from './state.js';
+import { CROP_BY_ID, plotRect, plotIndex } from './config.js';
 
-function plantAt(game, index, crop, growth, moisture = 70) {
-  const plot = game.plots[index];
-  plot.crop = crop;
+export const SCENES = ['cover', 'harvest', 'rain', 'dusk'];
+
+function setPlot(state, col, row, cropId, growth, opts = {}) {
+  const plot = state.plots[plotIndex(col, row)];
+  plot.cropId = cropId;
   plot.growth = growth;
-  plot.moisture = moisture;
-  plot.fertility = 80;
-  plot.plantedDay = game.day - 2;
+  plot.moisture = opts.moisture ?? 0.65;
+  plot.fertility = opts.fertility ?? 0.8;
+  plot.weed = opts.weed ?? false;
+  plot.prize = opts.prize ?? false;
+  return plot;
 }
 
-function fillGarden(game, plan) {
-  for (const [index, crop, growth, moisture] of plan) plantAt(game, index, crop, growth, moisture);
+function emptyPlot(state, col, row, opts = {}) {
+  const plot = state.plots[plotIndex(col, row)];
+  plot.cropId = null;
+  plot.growth = 0;
+  plot.moisture = opts.moisture ?? 0.6;
+  plot.fertility = opts.fertility ?? 0.8;
+  plot.weed = opts.weed ?? false;
+  plot.prize = false;
+  return plot;
 }
 
-// Grow the garden honestly for n days, then clear the overnight noise so
-// the scene opens clean.
-function growDays(game, n) {
-  for (let i = 0; i < n; i++) endDay(game);
-  game.toasts = [];
-  game.floating = [];
-  game.particles = [];
-  game.dayFlash = 0;
+function setDay(state, day, weather, forecast, coins) {
+  state.day = day;
+  state.weather = weather;
+  state.forecast = forecast;
+  state.coins = coins;
 }
 
-function setScene(game, scene) {
-  game.day = scene.day;
-  game.timeOfDay = scene.timeOfDay;
-  game.weather = scene.weather;
-  game.tomorrow = scene.tomorrow;
-  game.dayFlash = 0; // staged shots open clean, never mid day-change sweep
-  game.coins = scene.coins;
-  game.earned = scene.earned;
-  game.seeds = { ...scene.seeds };
-  game.harvest = { ...scene.harvest };
-  game.tool = scene.tool;
-  game.selectedSeed = scene.seed;
-  fillGarden(game, scene.plan);
-  if (scene.weed !== undefined) game.plots[scene.weed].weed = true;
-  if (scene.watering !== undefined) game.watering = { plot: scene.watering, t: 0 };
-  if (scene.harvesting !== undefined) game.harvesting = { plot: scene.harvesting, t: 0 };
-  if (scene.hover !== undefined) game.hover = scene.hover;
-  if (scene.goal) game.goalDone = true;
-  game.toasts = [{ text: scene.toast, kind: 'info', t: 0 }];
+function setBasket(state, items, earned) {
+  state.basket = { ...items };
+  state.earned = earned;
+  state.harvested = Object.values(items).reduce((n, v) => n + v, 0);
 }
 
-const SCENES = {
-  // Spring Day 12, noon, sunny: the cover. Can in hand, mid-water.
-  cover: {
-    day: 12, timeOfDay: 'noon', weather: 'sunny', tomorrow: 'rain',
-    coins: 128, earned: 96,
-    seeds: { radish: 3, lettuce: 2, carrot: 4, tomato: 3, sunflower: 2, pumpkin: 1 },
-    harvest: { radish: 6, lettuce: 4, carrot: 3, tomato: 0, sunflower: 0, pumpkin: 0 },
-    tool: 'water', seed: 'tomato', weed: 6, watering: 6, hover: 6,
-    toast: 'Tomatoes love the sun — water them well',
-    plan: [
-      [0, 'radish', 1, 82], [1, 'radish', 0.62, 45], [2, 'lettuce', 0.9, 76], [3, 'lettuce', 0.3, 60],
-      [4, 'carrot', 1, 88], [5, 'carrot', 0.58, 40], [6, 'tomato', 0.78, 66], [7, 'tomato', 0.35, 55],
-      [8, 'sunflower', 0.95, 72], [9, 'sunflower', 0.5, 48], [10, 'radish', 0.18, 64], [11, 'lettuce', 1, 80],
-      [12, 'carrot', 0.42, 38], [13, 'tomato', 1, 84], [14, 'sunflower', 0.22, 58], [15, 'radish', 0.85, 70],
-      [16, 'lettuce', 0.55, 62], [17, 'carrot', 0.9, 75], [18, 'tomato', 0.6, 50], [19, 'sunflower', 1, 86],
-      [20, 'radish', 0.4, 44], [21, 'lettuce', 0.28, 66], [22, 'carrot', 0.72, 68], [23, 'tomato', 0.92, 78],
-    ],
-  },
-  // Summer Day 34, golden hour: baskets full, everything ripe.
-  harvest: {
-    day: 34, timeOfDay: 'golden', weather: 'sunny', tomorrow: 'sunny',
-    coins: 214, earned: 188,
-    seeds: { radish: 2, lettuce: 2, carrot: 1, tomato: 4, sunflower: 1, pumpkin: 2 },
-    harvest: { radish: 12, lettuce: 8, carrot: 7, tomato: 5, sunflower: 2, pumpkin: 1 },
-    tool: 'harvest', seed: 'pumpkin', harvesting: 14, hover: 14,
-    toast: 'Pumpkin ripe! Basket out — harvest pays double when tended',
-    plan: [
-      [0, 'tomato', 1, 70], [1, 'tomato', 1, 74], [2, 'sunflower', 1, 66], [3, 'sunflower', 0.88, 60],
-      [4, 'pumpkin', 0.92, 72], [5, 'pumpkin', 0.7, 58], [6, 'carrot', 1, 68], [7, 'carrot', 0.95, 62],
-      [8, 'lettuce', 1, 76], [9, 'lettuce', 0.5, 55], [10, 'radish', 1, 80], [11, 'radish', 0.45, 52],
-      [12, 'tomato', 1, 78], [13, 'sunflower', 1, 70], [14, 'pumpkin', 1, 82], [15, 'carrot', 0.6, 64],
-      [16, 'lettuce', 1, 72], [17, 'radish', 0.9, 66], [18, 'tomato', 0.82, 60], [19, 'sunflower', 0.95, 68],
-      [20, 'pumpkin', 0.85, 74], [21, 'carrot', 1, 70], [22, 'lettuce', 0.7, 58], [23, 'radish', 1, 76],
-    ],
-  },
-  // Summer Day 50, morning rain: wet soil, pumpkins ready, calendar on Summer.
-  rain: {
-    day: 50, timeOfDay: 'morning', weather: 'rain', tomorrow: 'cloudy',
-    coins: 96, earned: 164,
-    seeds: { radish: 5, lettuce: 1, carrot: 4, tomato: 0, sunflower: 0, pumpkin: 3 },
-    harvest: { radish: 14, lettuce: 9, carrot: 11, tomato: 8, sunflower: 4, pumpkin: 2 },
-    tool: 'water', seed: 'pumpkin',
-    toast: 'Rain day — free watering for every bed',
-    plan: [
-      [0, 'pumpkin', 1, 100], [1, 'pumpkin', 0.9, 100], [2, 'radish', 1, 100], [3, 'radish', 0.5, 100],
-      [4, 'carrot', 1, 100], [5, 'carrot', 0.66, 100], [6, 'lettuce', 0.8, 100], [7, 'lettuce', 0.35, 100],
-      [8, 'pumpkin', 1, 100], [9, 'radish', 0.9, 100], [10, 'carrot', 0.45, 100], [11, 'pumpkin', 0.78, 100],
-      [12, 'radish', 1, 100], [13, 'carrot', 1, 100], [14, 'lettuce', 1, 100], [15, 'pumpkin', 0.6, 100],
-      [16, 'carrot', 0.85, 100], [17, 'radish', 0.55, 100], [18, 'pumpkin', 1, 100], [19, 'lettuce', 0.6, 100],
-      [20, 'carrot', 0.95, 100], [21, 'radish', 0.75, 100], [22, 'pumpkin', 0.88, 100], [23, 'carrot', 0.5, 100],
-    ],
-  },
-  // Summer Day 41, dusk: fireflies, lantern light, the whole garden glowing.
-  dusk: {
-    day: 41, timeOfDay: 'dusk', weather: 'cloudy', tomorrow: 'sunny',
-    coins: 176, earned: 200, goal: true,
-    seeds: { radish: 3, lettuce: 3, carrot: 2, tomato: 2, sunflower: 2, pumpkin: 1 },
-    harvest: { radish: 15, lettuce: 10, carrot: 9, tomato: 7, sunflower: 3, pumpkin: 2 },
-    tool: 'water', seed: 'sunflower', hover: 10,
-    toast: 'Day 41 — fireflies out, the garden glows',
-    plan: [
-      [0, 'sunflower', 1, 68], [1, 'sunflower', 0.8, 62], [2, 'tomato', 1, 70], [3, 'tomato', 0.7, 58],
-      [4, 'lettuce', 1, 72], [5, 'lettuce', 0.55, 60], [6, 'carrot', 1, 66], [7, 'carrot', 0.9, 64],
-      [8, 'radish', 1, 74], [9, 'radish', 0.4, 56], [10, 'sunflower', 1, 70], [11, 'tomato', 0.95, 66],
-      [12, 'pumpkin', 0.8, 68], [13, 'pumpkin', 0.6, 60], [14, 'lettuce', 1, 70], [15, 'carrot', 0.75, 62],
-      [16, 'radish', 1, 72], [17, 'sunflower', 0.85, 64], [18, 'tomato', 1, 68], [19, 'lettuce', 0.8, 66],
-      [20, 'carrot', 1, 70], [21, 'pumpkin', 0.92, 72], [22, 'radish', 0.65, 60], [23, 'sunflower', 1, 74],
-    ],
-  },
-};
-
-export function applyShot(game, name) {
-  const scene = SCENES[name];
-  if (!scene) return;
-  setScene(game, scene);
+function coverScene(state, ui) {
+  setDay(state, 17, 'sunny', 'cloudy', 96);
+  setPlot(state, 0, 0, 'tomato', 1);
+  setPlot(state, 1, 0, 'sunflower', 0.7);
+  setPlot(state, 2, 0, 'radish', 0.3);
+  setPlot(state, 3, 0, 'lettuce', 1);
+  setPlot(state, 4, 0, 'carrot', 0.1);
+  emptyPlot(state, 5, 0, { moisture: 0.55 });
+  setPlot(state, 0, 1, 'sunflower', 1);
+  setPlot(state, 1, 1, 'tomato', 0.6);
+  setPlot(state, 2, 1, 'radish', 1);
+  setPlot(state, 3, 1, 'carrot', 0.35);
+  setPlot(state, 4, 1, 'lettuce', 0.55);
+  setPlot(state, 5, 1, 'pumpkin', 0.45);
+  setPlot(state, 0, 2, 'lettuce', 0.25);
+  setPlot(state, 1, 2, 'carrot', 1);
+  setPlot(state, 2, 2, 'tomato', 1, { prize: true });
+  setPlot(state, 3, 2, 'sunflower', 0.35);
+  setPlot(state, 4, 2, 'radish', 0.65);
+  emptyPlot(state, 5, 2, { weed: true, moisture: 0.4 });
+  setPlot(state, 0, 3, 'pumpkin', 0.8);
+  setPlot(state, 1, 3, 'lettuce', 1);
+  setPlot(state, 2, 3, 'carrot', 0.2, { moisture: 0.2 });
+  setPlot(state, 3, 3, 'tomato', 0.4);
+  emptyPlot(state, 4, 3, { moisture: 0.7 });
+  setPlot(state, 5, 3, 'radish', 1);
+  setBasket(state, { radish: 4, lettuce: 2, carrot: 1 }, 52);
+  state.selectedTool = 'water';
+  state.selectedCropId = 'tomato';
+  state.planted = 21;
+  state.watered = 9;
+  // Watering can in hand over a thirsty bed.
+  const thirsty = plotRect(2, 3);
+  ui.mouse = { x: thirsty.x + thirsty.w / 2, y: thirsty.y + thirsty.h / 2 };
+  ui.hoverPlot = plotIndex(2, 3);
+  ui.watering = true;
 }
 
-export function shotFromUrl() {
-  const q = new URLSearchParams(window.location.search);
-  return q.get('shot') || null;
+function harvestScene(state, ui) {
+  setDay(state, 30, 'sunny', 'rainy', 158);
+  setPlot(state, 0, 0, 'pumpkin', 1);
+  setPlot(state, 1, 0, 'pumpkin', 1, { prize: true });
+  setPlot(state, 2, 0, 'carrot', 1);
+  setPlot(state, 3, 0, 'carrot', 1);
+  setPlot(state, 4, 0, 'tomato', 0.85);
+  setPlot(state, 5, 0, 'sunflower', 1);
+  setPlot(state, 0, 1, 'carrot', 1);
+  setPlot(state, 1, 1, 'tomato', 1);
+  setPlot(state, 2, 1, 'pumpkin', 0.7);
+  setPlot(state, 3, 1, 'sunflower', 1);
+  setPlot(state, 4, 1, 'lettuce', 1);
+  setPlot(state, 5, 1, 'radish', 1);
+  setPlot(state, 0, 2, 'tomato', 1);
+  setPlot(state, 1, 2, 'carrot', 0.55);
+  setPlot(state, 2, 2, 'sunflower', 0.9);
+  setPlot(state, 3, 2, 'pumpkin', 1);
+  emptyPlot(state, 4, 2, { moisture: 0.5 });
+  setPlot(state, 5, 2, 'lettuce', 0.4);
+  setPlot(state, 0, 3, 'radish', 0.6);
+  setPlot(state, 1, 3, 'lettuce', 1);
+  setPlot(state, 2, 3, 'carrot', 1);
+  emptyPlot(state, 3, 3, { weed: true });
+  setPlot(state, 4, 3, 'tomato', 0.5);
+  setPlot(state, 5, 3, 'pumpkin', 0.95);
+  setBasket(state, { pumpkin: 3, carrot: 6, tomato: 4, sunflower: 2, lettuce: 3 }, 214);
+  state.selectedTool = 'plant';
+  state.selectedCropId = 'pumpkin';
+  state.planted = 38;
+  state.watered = 22;
+  ui.mouse = null;
+  ui.watering = false;
 }
 
-export function seedFromUrl() {
-  const q = new URLSearchParams(window.location.search);
-  const s = Number.parseInt(q.get('seed') ?? '20261201', 10);
-  return Number.isFinite(s) ? s : 20261201;
+function rainScene(state, ui) {
+  setDay(state, 9, 'rainy', 'sunny', 41);
+  setPlot(state, 0, 0, 'lettuce', 0.55, { moisture: 1 });
+  setPlot(state, 1, 0, 'radish', 0.8, { moisture: 1 });
+  setPlot(state, 2, 0, 'lettuce', 0.35, { moisture: 1 });
+  setPlot(state, 3, 0, 'carrot', 0.2, { moisture: 1 });
+  emptyPlot(state, 4, 0, { moisture: 1 });
+  setPlot(state, 5, 0, 'radish', 1, { moisture: 1 });
+  setPlot(state, 0, 1, 'radish', 0.45, { moisture: 1 });
+  setPlot(state, 1, 1, 'lettuce', 1, { moisture: 1 });
+  setPlot(state, 2, 1, 'carrot', 0.65, { moisture: 1 });
+  emptyPlot(state, 3, 1, { moisture: 1, weed: true });
+  setPlot(state, 4, 1, 'lettuce', 0.25, { moisture: 1 });
+  setPlot(state, 5, 1, 'radish', 0.15, { moisture: 1 });
+  emptyPlot(state, 0, 2, { moisture: 1 });
+  emptyPlot(state, 1, 2, { moisture: 1 });
+  setPlot(state, 2, 2, 'lettuce', 0.7, { moisture: 1 });
+  setPlot(state, 3, 2, 'radish', 0.9, { moisture: 1 });
+  emptyPlot(state, 4, 2, { moisture: 1 });
+  emptyPlot(state, 5, 2, { moisture: 1 });
+  emptyPlot(state, 0, 3, { moisture: 1 });
+  setPlot(state, 1, 3, 'carrot', 0.1, { moisture: 1 });
+  emptyPlot(state, 2, 3, { moisture: 1 });
+  emptyPlot(state, 3, 3, { moisture: 1 });
+  emptyPlot(state, 4, 3, { moisture: 1 });
+  emptyPlot(state, 5, 3, { moisture: 1 });
+  setBasket(state, { radish: 2 }, 18);
+  state.selectedTool = 'plant';
+  state.selectedCropId = 'lettuce';
+  state.planted = 12;
+  state.watered = 3;
+  ui.mouse = null;
+  ui.watering = false;
 }
 
-export { newGame, growDays, CROPS, CROP_ORDER };
+function duskScene(state, ui) {
+  setDay(state, 45, 'cloudy', 'sunny', 187);
+  setPlot(state, 0, 0, 'pumpkin', 1);
+  setPlot(state, 1, 0, 'carrot', 1);
+  setPlot(state, 2, 0, 'carrot', 1);
+  setPlot(state, 3, 0, 'tomato', 0.9);
+  setPlot(state, 4, 0, 'sunflower', 1);
+  setPlot(state, 5, 0, 'pumpkin', 0.75);
+  setPlot(state, 0, 1, 'carrot', 1);
+  setPlot(state, 1, 1, 'pumpkin', 1, { prize: true });
+  setPlot(state, 2, 1, 'lettuce', 0.5);
+  setPlot(state, 3, 1, 'carrot', 0.85);
+  emptyPlot(state, 4, 1, { moisture: 0.35 });
+  setPlot(state, 5, 1, 'radish', 1);
+  setPlot(state, 0, 2, 'tomato', 1);
+  setPlot(state, 1, 2, 'carrot', 0.6);
+  setPlot(state, 2, 2, 'pumpkin', 0.95);
+  setPlot(state, 3, 2, 'sunflower', 0.7);
+  setPlot(state, 4, 2, 'lettuce', 1);
+  setPlot(state, 5, 2, 'carrot', 0.3);
+  setPlot(state, 0, 3, 'radish', 0.75);
+  emptyPlot(state, 1, 3, { weed: true, moisture: 0.45 });
+  setPlot(state, 2, 3, 'lettuce', 1);
+  setPlot(state, 3, 3, 'carrot', 1);
+  setPlot(state, 4, 3, 'pumpkin', 0.6);
+  emptyPlot(state, 5, 3, { moisture: 0.5 });
+  setBasket(state, { carrot: 8, pumpkin: 2, tomato: 5, lettuce: 4, radish: 6 }, 268);
+  state.selectedTool = 'water';
+  state.selectedCropId = 'carrot';
+  state.planted = 52;
+  state.watered = 31;
+  ui.dusk = true;
+  const dry = plotRect(4, 1);
+  ui.mouse = { x: dry.x + dry.w / 2, y: dry.y + dry.h / 2 };
+  ui.hoverPlot = plotIndex(4, 1);
+  ui.watering = false;
+}
+
+const SCENE_FNS = { cover: coverScene, harvest: harvestScene, rain: rainScene, dusk: duskScene };
+
+export function applyShot(name, state, ui) {
+  const fn = SCENE_FNS[name];
+  if (!fn) return false;
+  fn(state, ui);
+  return true;
+}
+
+export function sceneCropName(cropId) {
+  const crop = CROP_BY_ID[cropId];
+  return crop ? crop.name : cropId;
+}

@@ -1,42 +1,26 @@
-// Mossbell Garden — make.fun entrypoint (Node 22, standard library only).
-// The program hands the game in: it copies game/ and screenshots/ from beside
-// this file to /output and writes /output/dossier.json with the vendored
-// make.fun library, exactly as the kit's starter does. Run locally with:
-//   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+// Mossbell Garden — make.fun program/v1 entrypoint.
+// Copies game/ and screenshots/ into the output directory and writes
+// /output/dossier.json with the kit's buildDossier. Node 22 standard
+// library only; deterministic, so two runs write identical bytes.
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
-import { DossierError, type DossierCaps } from './vendor/makefun-game.ts';
 
-const here = fileURLToPath(new URL('.', import.meta.url));
-const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+const repoRoot = dirname(fileURLToPath(import.meta.url));
+const outDir = process.env.MAKEFUN_OUTPUT_DIR || '/output';
 
-mkdirSync(out, { recursive: true });
-cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
-mkdirSync(join(out, 'screenshots'), { recursive: true });
-if (existsSync(join(here, 'screenshots'))) {
-  cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
-}
+rmSync(outDir, { recursive: true, force: true });
+mkdirSync(outDir, { recursive: true });
+cpSync(join(repoRoot, 'game'), join(outDir, 'game'), { recursive: true });
+cpSync(join(repoRoot, 'screenshots'), join(outDir, 'screenshots'), { recursive: true });
 
-// The scorer's own caps, as the kit's RULES.txt states them: the dossier text
-// is capped at 160 KiB, at most 4 screenshots of 256 KiB each (the first file
-// by name is the cover the judge sees large on top), game/ at most
-// 993 entries and 48 MiB, and no path under game/ over 1000 bytes.
-const caps: DossierCaps = {
+const dossier = buildDossier(outDir, {
   text_max_bytes: 163840,
   screenshots: { max: 4, max_bytes: 262144 },
   game_max_files: 993,
   game_max_bytes: 50331648,
-  game_path_max_bytes: 1000,
-};
-
-try {
-  writeFileSync(join(out, 'dossier.json'), buildDossier(out, caps));
-  console.log(`Mossbell Garden dossier written to ${join(out, 'dossier.json')}`);
-} catch (err) {
-  if (!(err instanceof DossierError)) throw err;
-  console.error(`main.ts: no dossier.json written: ${err.message}`);
-  process.exitCode = 1;
-}
+});
+writeFileSync(join(outDir, 'dossier.json'), dossier);
+console.log(`Mossbell Garden: wrote ${join(outDir, 'dossier.json')} (${dossier.length} bytes)`);

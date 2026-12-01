@@ -1,21 +1,58 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Mossbell Garden — plant seeds, water the beds, harvest crops and earn 200 coins before Summer ends.">
+<meta name="description" content="Mossbell Garden — plant, water and harvest your way to 200 coins by Day 56. A cosy offline browser gardening game.">
 <link rel="icon" href="data:,">
-<title>Mossbell Garden — A Season of Small Harvests</title>
+<title>Mossbell Garden — a cosy gardening game</title>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #2f6b3a; }
-  #game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; touch-action: none; }
-  /* Read aloud, never shown: the status line screen readers announce. */
-  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #20301f;
+    height: 100%;
+  }
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    font-family: Verdana, sans-serif;
+    overflow: hidden;
+  }
+  #wrap {
+    width: 1280px;
+    max-width: 100vw;
+  }
+  canvas {
+    display: block;
+    width: 1280px;
+    height: 800px;
+    max-width: 100vw;
+    max-height: 100vh;
+    cursor: pointer;
+    image-rendering: auto;
+  }
+  #hint {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 4px;
+    color: #cfe8c0;
+    font-size: 12px;
+    text-align: center;
+    padding: 0;
+    margin: 0;
+    pointer-events: none;
+  }
 </style>
 </head>
 <body>
-<canvas id="game" aria-label="Mossbell Garden: plant seeds, water the beds, harvest crops and earn 200 coins before Summer ends"></canvas>
-<p id="status" role="status" aria-live="polite"></p>
-<script type="module" src="./src/main.js"></script>
+<div id="wrap">
+  <canvas id="garden" width="1280" height="800"></canvas>
+  <p id="hint">Mossbell Garden — click a seed, then a bed · water, weed and feed the soil · Space ends the day · earn 200 coins by Day 56</p>
+</div>
+<script type="module" src="src/main.js"></script>
 </body>
 </html>
