@@ -318,7 +318,7 @@ function drawGrowing(ctx, crop, cx, baseY, s, mature) {
 
 export function seedRowRect(i) {
   const p = LAYOUT.seeds;
-  return { x: p.x + 10, y: p.y + 34 + i * 38, w: p.w - 20, h: 34 };
+  return { x: p.x + 10, y: p.y + 34 + i * 42, w: p.w - 20, h: 34 };
 }
 
 export function toolRect(i) {
@@ -344,13 +344,32 @@ export function drawGame(ctx, state, ui) {
   const W = CANVAS_WIDTH;
   const H = CANVAS_HEIGHT;
 
-  // Sky and lawn.
+  // Sky and lawn. At dusk the sky burns low orange into violet and a
+  // low sun hangs over the fence, so the dusk shot reads as evening
+  // instead of another bright day.
   const sky = ctx.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0, ui.dusk ? '#f7a55c' : season.skyTop);
-  sky.addColorStop(0.55, ui.dusk ? '#f2c98a' : season.skyBottom);
+  sky.addColorStop(0, ui.dusk ? '#b85a26' : season.skyTop);
+  sky.addColorStop(0.55, ui.dusk ? '#e8894f' : season.skyBottom);
   sky.addColorStop(1, '#8fce6e');
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, W, H);
+
+  if (ui.dusk) {
+    // A setting sun half-sunk below the bottom lawn edge, so the dusk
+    // shot reads as evening even though the sky is mostly behind panels.
+    ctx.fillStyle = 'rgba(255,150,60,0.3)';
+    ctx.beginPath();
+    ctx.arc(120, 800, 64, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ff9a3d';
+    ctx.beginPath();
+    ctx.arc(120, 800, 34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffd27a';
+    ctx.beginPath();
+    ctx.arc(120, 800, 22, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // Lawn texture: soft tufts.
   ctx.fillStyle = 'rgba(255,255,255,0.08)';
@@ -366,6 +385,25 @@ export function drawGame(ctx, state, ui) {
   drawGoalBanner(ctx, state);
   drawCalendar(ctx, state, season);
   drawGarden(ctx, state, ui);
+  if (ui.dusk) {
+    // Evening falls over the beds only: a violet wash plus fireflies,
+    // while the HUD and side panels stay crisp and readable.
+    const g = LAYOUT.garden;
+    ctx.fillStyle = 'rgba(58,32,86,0.24)';
+    ctx.fillRect(g.x - 8, g.y - 8, g.w + 16, g.h + 16);
+    for (let i = 0; i < 20; i++) {
+      const fx = g.x + 30 + ((i * 173) % (g.w - 60));
+      const fy = g.y + 24 + ((i * 251) % (g.h - 48));
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(255,230,120,0.95)' : 'rgba(255,210,90,0.75)';
+      ctx.beginPath();
+      ctx.arc(fx, fy, i % 3 === 0 ? 4.5 : 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,230,120,0.28)';
+      ctx.beginPath();
+      ctx.arc(fx, fy, 12, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
   drawSeedPanel(ctx, state, ui);
   drawToolRow(ctx, state, ui);
   drawBasket(ctx, state, ui);
@@ -385,9 +423,9 @@ export function drawGame(ctx, state, ui) {
 
   // Rain streaks on a rainy day.
   if (state.weather === 'rainy') {
-    ctx.strokeStyle = 'rgba(120,170,220,0.5)';
+    ctx.strokeStyle = 'rgba(120,170,220,0.55)';
     ctx.lineWidth = 2;
-    for (let i = 0; i < 36; i++) {
+    for (let i = 0; i < 52; i++) {
       const x = ((i * 173 + ui.now * 0.12) % 1300) - 10;
       const y = (i * 97 + ui.now * 0.35) % 760 + 20;
       ctx.beginPath();
@@ -534,11 +572,11 @@ function drawPlot(ctx, state, index, r, ui) {
     ctx.lineTo(r.x + r.w - 10, fy);
     ctx.stroke();
   }
-  // Crop.
+  // Crop, drawn larger so a mature plant fills its bed at a glance.
   if (plot.cropId) {
     const crop = CROP_BY_ID[plot.cropId];
     const stage = stageOf(plot);
-    drawCrop(ctx, crop, stage, r.x + r.w / 2, r.y + r.h - 16, 56);
+    drawCrop(ctx, crop, stage, r.x + r.w / 2, r.y + r.h - 16, 64);
     if (plot.prize) {
       ctx.fillStyle = '#ffd94d';
       ctx.strokeStyle = '#b8860b';
@@ -566,11 +604,25 @@ function drawPlot(ctx, state, index, r, ui) {
       ctx.fill();
     }
   } else {
-    ctx.fillStyle = 'rgba(255,255,255,0.35)';
-    ctx.font = '12px Verdana, sans-serif';
+    // An unplanted bed still shows life: a fresh soil mound, grass
+    // tufts and a soft planting hint, never a bare brown rectangle.
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ellipse(ctx, r.x + r.w / 2, r.y + r.h - 26, 34, 9);
+    ctx.strokeStyle = '#5da24f';
+    ctx.lineWidth = 2.5;
+    for (const [tx, ty] of [[-30, -14], [26, -6], [0, -30], [-8, 22], [30, 18]]) {
+      ctx.beginPath();
+      ctx.moveTo(r.x + r.w / 2 + tx, r.y + r.h / 2 + ty + 12);
+      ctx.quadraticCurveTo(r.x + r.w / 2 + tx - 3, r.y + r.h / 2 + ty, r.x + r.w / 2 + tx + 2, r.y + r.h / 2 + ty - 8);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ctx.font = 'bold 12px Verdana, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('empty bed', r.x + r.w / 2, r.y + r.h / 2);
+    // A weedy bed says WEED, not "+ plant" — the hint only belongs on
+    // a clean unplanted bed.
+    if (!plot.weed) ctx.fillText('+ plant', r.x + r.w / 2, r.y + 22);
   }
   // Weed tuft.
   if (plot.weed) {

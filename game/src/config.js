@@ -87,17 +87,20 @@ export const TOOLS = [
 ];
 
 // Layout: every rectangle the renderer and the click handler agree on.
+// The garden and side panels run to y=776 so the 800px canvas has no
+// dead lawn band at the bottom; plots are 150px tall so mature crops
+// read at a glance even when the sheet is shrunk to 768x480.
 export const LAYOUT = {
   hud: { x: 0, y: 0, w: 1280, h: 56 },
   goal: { x: 24, y: 62, w: 1232, h: 30 },
   calendar: { x: 24, y: 98, w: 1232, h: 28 },
-  garden: { x: 24, y: 140, w: 768, h: 588 },
-  plot: { w: 118, h: 138, gapX: 12, gapY: 12 },
-  panel: { x: 816, y: 140, w: 440, h: 588 },
-  seeds: { x: 816, y: 140, w: 440, h: 268 },
-  tools: { x: 816, y: 416, w: 440, h: 56 },
-  basket: { x: 816, y: 480, w: 440, h: 118 },
-  controls: { x: 816, y: 606, w: 440, h: 122 },
+  garden: { x: 24, y: 140, w: 768, h: 636 },
+  plot: { w: 118, h: 150, gapX: 12, gapY: 12 },
+  panel: { x: 816, y: 140, w: 440, h: 636 },
+  seeds: { x: 816, y: 140, w: 440, h: 292 },
+  tools: { x: 816, y: 440, w: 440, h: 56 },
+  basket: { x: 816, y: 504, w: 440, h: 130 },
+  controls: { x: 816, y: 642, w: 440, h: 134 },
 };
 
 export function plotRect(col, row) {
